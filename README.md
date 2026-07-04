@@ -1,27 +1,10 @@
 # ReceiptCodes
 
-Japanese claims-system code references and tools for database studies.
-
-## Contents
-
-| Path | Description |
-|------|-------------|
-| [`red-blood-cell-transfusion-japan.md`](red-blood-cell-transfusion-japan.md) | RBC transfusion codes (YJ, ATC, K920) and **transfusion dependence** definitions for myelofibrosis anemia studies |
-| [`data/medis-hot/`](data/medis-hot/) | Local browser for the MEDIS 医薬品HOTコードマスター (YJ ↔ receipt code crosswalk) |
-
-## RBC transfusion (myelofibrosis)
-
-See [`red-blood-cell-transfusion-japan.md`](red-blood-cell-transfusion-japan.md) for:
-
-- Core YJ codes for packed / washed / thawed RBC products
-- ATC `B05AX01`
-- Procedure code `K920`
-- Unit weighting (`*-LR-1` = 1 unit, `*-LR-2` = 2 units)
-- Rolling 12-week TD / TR / TI definitions (IWG-ELN aligned)
+Tools for working with Japanese claims-system drug codes.
 
 ## MEDIS HOT master browser
 
-Browse and export the official HOT code master (YJ, レセプト電算, HOT13/HOT9).
+Browse and export the official [MEDIS 医薬品HOTコードマスター](http://www2.medis.or.jp/hcode/index.html) (YJ ↔ レセプト電算 ↔ HOT13/HOT9 crosswalk).
 
 ### Setup
 
