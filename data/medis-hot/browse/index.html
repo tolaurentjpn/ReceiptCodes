@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MEDIS HOT Master Browser</title>
+  <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9cb3;
+      --accent: #4da3ff;
+      --accent-dim: #2a5a8a;
+      --row-alt: #151d29;
+      --warn: #f0b429;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "SF Pro Text", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    h1 { margin: 0 0 .35rem; font-size: 1.15rem; font-weight: 600; }
+    .sub { color: var(--muted); font-size: .85rem; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .6rem;
+      margin-top: .85rem;
+      align-items: center;
+    }
+    input[type="search"], select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: .45rem .65rem;
+      font-size: .9rem;
+    }
+    input[type="search"] { min-width: 280px; flex: 1 1 320px; }
+    select { min-width: 120px; }
+    button {
+      background: var(--accent);
+      color: #041018;
+      border: none;
+      border-radius: 6px;
+      padding: .45rem .85rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: .85rem;
+    }
+    button.secondary {
+      background: var(--accent-dim);
+      color: var(--text);
+    }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .stats {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: .82rem;
+      white-space: nowrap;
+    }
+    #status {
+      padding: .5rem 1.25rem;
+      font-size: .85rem;
+      color: var(--warn);
+      border-bottom: 1px solid var(--border);
+    }
+    #status.ok { color: #6dd58c; }
+    main { padding: 0 0 2rem; }
+    .table-wrap {
+      overflow: auto;
+      max-height: calc(100vh - 200px);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .78rem;
+    }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: .35rem .5rem;
+      text-align: left;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #121a26;
+      z-index: 2;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    tr:nth-child(even) td { background: var(--row-alt); }
+    tr:hover td { background: #1e2d42; }
+    td.wrap { white-space: normal; min-width: 180px; max-width: 360px; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .76rem; }
+    .pager {
+      display: flex;
+      gap: .5rem;
+      align-items: center;
+      padding: .75rem 1.25rem;
+      border-top: 1px solid var(--border);
+      position: sticky;
+      bottom: 0;
+      background: var(--panel);
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MEDIS 医薬品 HOTコードマスター</h1>
+    <div class="sub">Local browser · HOT13 (~59k) and HOT9 (~38k) · Search by YJ, receipt code, HOT, or name</div>
+    <div class="toolbar">
+      <select id="dataset" aria-label="Dataset">
+        <option value="hot13">HOT13 (full)</option>
+        <option value="hot9">HOT9 (summary)</option>
+      </select>
+      <input type="search" id="q" placeholder="Search: YJ code, receipt code, HOT, 販売名, 告示名称…" autocomplete="off" />
+      <select id="pageSize" aria-label="Page size">
+        <option value="50">50 / page</option>
+        <option value="100" selected>100 / page</option>
+        <option value="250">250 / page</option>
+        <option value="500">500 / page</option>
+      </select>
+      <button type="button" id="searchBtn">Search</button>
+      <button type="button" class="secondary" id="clearBtn">Clear</button>
+      <button type="button" class="secondary" id="exportBtn" disabled>Export Excel</button>
+      <span class="stats" id="stats">Loading…</span>
+    </div>
+  </header>
+  <div id="status">Loading database…</div>
+  <main>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>HOT13</th>
+            <th>HOT7</th>
+            <th>YJ code</th>
+            <th>Receipt (1)</th>
+            <th>告示名称</th>
+            <th>販売名</th>
+            <th>規格単位</th>
+            <th>製造会社</th>
+            <th>更新日</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <button type="button" class="secondary" id="prevBtn">← Prev</button>
+      <span id="pageInfo">Page 1</span>
+      <button type="button" class="secondary" id="nextBtn">Next →</button>
+    </div>
+  </main>
+
+  <script>
+    const COLS = "hot13, hot7, yj_code, receipt_code_1, official_name, brand_name, spec_unit, manufacturer, update_date";
+    /** All columns for Excel export (matches SQLite schema). */
+    const EXPORT_COLS = [
+      "hot13", "hot7", "company_no", "dispense_no", "logistics_no",
+      "jan_code", "yakka_code", "yj_code", "receipt_code_1", "receipt_code_2",
+      "official_name", "brand_name", "receipt_drug_name", "spec_unit",
+      "package_form", "package_count", "package_count_unit", "total_amount",
+      "total_amount_unit", "category", "manufacturer", "seller", "update_type", "update_date",
+    ];
+    const EXPORT_HEADERS = [
+      "HOT13", "HOT7", "会社識別", "調剤用", "物流用",
+      "JAN", "薬価基準コード", "YJコード", "レセ電算コード1", "レセ電算コード2",
+      "告示名称", "販売名", "レセプト医薬品名", "規格単位",
+      "包装形態", "包装単位数", "包装単位単位", "包装総量数",
+      "包装総量単位", "区分", "製造会社", "販売会社", "更新区分", "更新年月日",
+    ];
+    const EXPORT_MAX_ROWS = 100000;
+
+    let db = null;
+    let page = 1;
+    let totalMatches = 0;
+    let pageSize = 100;
+    let currentQuery = "";
+
+    const els = {
+      status: document.getElementById("status"),
+      stats: document.getElementById("stats"),
+      rows: document.getElementById("rows"),
+      q: document.getElementById("q"),
+      dataset: document.getElementById("dataset"),
+      pageSize: document.getElementById("pageSize"),
+      pageInfo: document.getElementById("pageInfo"),
+      prevBtn: document.getElementById("prevBtn"),
+      nextBtn: document.getElementById("nextBtn"),
+      exportBtn: document.getElementById("exportBtn"),
+    };
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function buildWhere(term) {
+      if (!term.trim()) return { sql: "", params: [] };
+      const t = `%${term.trim()}%`;
+      const clause = `(
+        hot13 LIKE ? OR hot7 LIKE ? OR yj_code LIKE ? OR yakka_code LIKE ?
+        OR receipt_code_1 LIKE ? OR receipt_code_2 LIKE ? OR jan_code LIKE ?
+        OR official_name LIKE ? OR brand_name LIKE ? OR receipt_drug_name LIKE ?
+        OR manufacturer LIKE ? OR seller LIKE ? OR spec_unit LIKE ?
+      )`;
+      const params = Array(13).fill(t);
+      return { sql: `WHERE ${clause}`, params };
+    }
+
+    function getTable() {
+      return els.dataset.value === "hot9" ? "hot9" : "hot13";
+    }
+
+    function runSearch(resetPage = true) {
+      if (!db) return;
+      if (resetPage) page = 1;
+      currentQuery = els.q.value;
+      pageSize = Number(els.pageSize.value);
+      const table = getTable();
+      const { sql: whereSql, params } = buildWhere(currentQuery);
+
+      const countStmt = db.prepare(`SELECT COUNT(*) AS n FROM ${table} ${whereSql}`);
+      countStmt.bind(params);
+      countStmt.step();
+      totalMatches = countStmt.getAsObject().n;
+      countStmt.free();
+
+      const offset = (page - 1) * pageSize;
+      const dataStmt = db.prepare(
+        `SELECT ${COLS} FROM ${table} ${whereSql} ORDER BY yj_code, hot13 LIMIT ? OFFSET ?`
+      );
+      dataStmt.bind([...params, pageSize, offset]);
+
+      const frag = document.createDocumentFragment();
+      while (dataStmt.step()) {
+        const r = dataStmt.getAsObject();
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><code>${esc(r.hot13)}</code></td>
+          <td><code>${esc(r.hot7)}</code></td>
+          <td><code>${esc(r.yj_code)}</code></td>
+          <td><code>${esc(r.receipt_code_1)}</code></td>
+          <td class="wrap">${esc(r.official_name)}</td>
+          <td class="wrap">${esc(r.brand_name)}</td>
+          <td class="wrap">${esc(r.spec_unit)}</td>
+          <td class="wrap">${esc(r.manufacturer)}</td>
+          <td>${esc(r.update_date)}</td>`;
+        frag.appendChild(tr);
+      }
+      dataStmt.free();
+
+      els.rows.replaceChildren(frag);
+      const totalPages = Math.max(1, Math.ceil(totalMatches / pageSize));
+      els.pageInfo.textContent = `Page ${page} of ${totalPages}`;
+      els.prevBtn.disabled = page <= 1;
+      els.nextBtn.disabled = page >= totalPages;
+      els.exportBtn.disabled = !db || totalMatches === 0;
+      els.stats.textContent = `${totalMatches.toLocaleString()} matches · ${table.toUpperCase()}`;
+    }
+
+    function exportExcel() {
+      if (!db || typeof XLSX === "undefined") {
+        alert("Excel library not loaded. Check your network connection.");
+        return;
+      }
+      if (totalMatches === 0) {
+        alert("No rows to export.");
+        return;
+      }
+      if (totalMatches > EXPORT_MAX_ROWS) {
+        alert(`Too many rows (${totalMatches.toLocaleString()}). Narrow the search (max ${EXPORT_MAX_ROWS.toLocaleString()}).`);
+        return;
+      }
+      if (totalMatches > 10000) {
+        const ok = confirm(
+          `Export ${totalMatches.toLocaleString()} matching rows to Excel?\nThis may take a few seconds.`
+        );
+        if (!ok) return;
+      }
+
+      const table = getTable();
+      const { sql: whereSql, params } = buildWhere(els.q.value);
+      const colList = EXPORT_COLS.join(", ");
+      const stmt = db.prepare(
+        `SELECT ${colList} FROM ${table} ${whereSql} ORDER BY yj_code, hot13`
+      );
+      stmt.bind(params);
+
+      const rows = [EXPORT_HEADERS];
+      while (stmt.step()) {
+        const r = stmt.getAsObject();
+        rows.push(EXPORT_COLS.map((c) => r[c] ?? ""));
+      }
+      stmt.free();
+
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, table.toUpperCase());
+
+      const stamp = new Date().toISOString().slice(0, 10);
+      const qPart = (els.q.value || "all").trim().replace(/[^\w\u3040-\u30ff\u4e00-\u9fff-]+/g, "_").slice(0, 40);
+      const filename = `HOT_${table}_${qPart}_${stamp}.xlsx`;
+      XLSX.writeFile(wb, filename);
+
+      els.status.textContent = `Exported ${rows.length - 1} rows → ${filename}`;
+      els.status.classList.add("ok");
+    }
+
+    async function init() {
+      try {
+        const SQL = await initSqlJs({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/${file}`,
+        });
+        const resp = await fetch("hot_master.db");
+        if (!resp.ok) throw new Error("hot_master.db not found — run: python build_browse_data.py");
+        const buf = await resp.arrayBuffer();
+        db = new SQL.Database(new Uint8Array(buf));
+
+        const hot13 = db.exec("SELECT COUNT(*) FROM hot13")[0].values[0][0];
+        const hot9 = db.exec("SELECT COUNT(*) FROM hot9")[0].values[0][0];
+        els.status.textContent = `Ready — HOT13: ${hot13.toLocaleString()} rows · HOT9: ${hot9.toLocaleString()} rows`;
+        els.status.classList.add("ok");
+        runSearch();
+      } catch (err) {
+        els.status.textContent = `Error: ${err.message}`;
+        els.stats.textContent = "";
+        els.exportBtn.disabled = true;
+      }
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", () => runSearch(true));
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      els.q.value = "";
+      runSearch(true);
+    });
+    els.exportBtn.addEventListener("click", exportExcel);
+    els.q.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runSearch(true);
+    });
+    els.dataset.addEventListener("change", () => runSearch(true));
+    els.pageSize.addEventListener("change", () => runSearch(true));
+    els.prevBtn.addEventListener("click", () => { page -= 1; runSearch(false); });
+    els.nextBtn.addEventListener("click", () => { page += 1; runSearch(false); });
+
+    init();
+  </script>
+</body>
+</html>

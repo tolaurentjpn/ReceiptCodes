@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+**/.DS_Store
+
+# MEDIS HOT master data (download separately; do not redistribute)
+data/medis-hot/h20260430/
+data/medis-hot/*.zip
+data/medis-hot/hcodeguide.pdf
+data/medis-hot/browse/*.csv
+data/medis-hot/browse/*.db
+data/medis-hot/browse/*.xlsx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editor / IDE
+.idea/
+.vscode/
+*.swp
